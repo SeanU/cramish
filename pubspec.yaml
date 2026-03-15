@@ -1,0 +1,16 @@
+name: youtube_workspace
+description: Workspace for YouTube tools in Dart
+version: 0.0.1
+environment:
+  sdk: "^3.11.0"
+
+workspace:
+  - packages/downloader
+
+dependencies:
+  # Runtime dependencies typically belong in member packages
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0
+

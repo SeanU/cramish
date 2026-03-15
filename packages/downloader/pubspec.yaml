@@ -1,0 +1,21 @@
+name: downloader
+description: CLI tool for downloading YouTube metadata and transcripts into SQLite
+version: 0.1.0
+resolution: workspace
+environment:
+  sdk: "^3.11.0"
+
+executables:
+  downloader: bin/downloader.dart
+
+dependencies:
+  http: ^1.2.0
+  args: ^2.5.0
+  sqlite3: ^2.4.0
+  sqlite3_flutter_libs: ^0.5.0
+  dotenv: ^4.2.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0
+
