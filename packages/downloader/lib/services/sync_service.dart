@@ -1,5 +1,6 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import '../auth/google_oauth.dart';
 import '../config.dart';
 import '../db/channel_repository.dart';
 import '../db/database.dart';
@@ -10,13 +11,17 @@ import '../youtube/client.dart';
 class SyncService {
   SyncService({
     required AppConfig config,
+    GoogleOAuthTokenProvider? tokenProvider,
   })  : _databaseManager = DatabaseManager(config.databasePath),
-        _youTubeClient = YouTubeClient(config: config),
-        _config = config;
+        _youTubeClient = YouTubeClient(
+          config: config,
+          tokenProvider: tokenProvider,
+        ),
+        _tokenProvider = tokenProvider;
 
-  final AppConfig _config;
   final DatabaseManager _databaseManager;
   final YouTubeClient _youTubeClient;
+  final GoogleOAuthTokenProvider? _tokenProvider;
 
   Database get _db => _databaseManager.db;
 
@@ -54,8 +59,12 @@ class SyncService {
       );
 
       if (withTranscripts) {
-        // Placeholder best-effort transcript fetch.
-        // Most caption download flows require OAuth; this can be extended later.
+        if (_tokenProvider == null) {
+          throw Exception(
+            'OAuth configuration is required to download transcripts. '
+            'Ensure GOOGLE_CLIENT_ID and related settings are configured.',
+          );
+        }
         final text = await _bestEffortTranscript(video.id);
         if (text != null && text.isNotEmpty) {
           transcriptRepo.insertTranscript(
@@ -75,10 +84,34 @@ class SyncService {
   }
 
   Future<String?> _bestEffortTranscript(String videoId) async {
-    // For now, do not attempt to call captions.download, as it usually
-    // requires OAuth user credentials. This can be implemented later.
-    // Returning null indicates no transcript stored.
-    return null;
+    // Use the YouTube captions API with OAuth-backed client.
+    final captions = await _youTubeClient.listCaptions(videoId);
+    if (captions.isEmpty) {
+      return null;
+    }
+    // Prefer English tracks when possible, otherwise fall back to the first.
+    Map<String, Object?>? selected;
+    for (final raw in captions) {
+      final snippet = raw['snippet'] as Map<String, Object?>?;
+      if (snippet == null) continue;
+      final language = snippet['language'] as String?;
+      if (language != null && language.startsWith('en')) {
+        selected = raw;
+        break;
+      }
+    }
+    selected ??= captions.first;
+
+    final id = selected['id'] as String?;
+    if (id == null || id.isEmpty) {
+      return null;
+    }
+
+    final text = await _youTubeClient.downloadCaptionText(id);
+    if (text == null || text.isEmpty) {
+      return null;
+    }
+    return text;
   }
 
   void close() {

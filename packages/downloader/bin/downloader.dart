@@ -1,5 +1,6 @@
 import 'package:args/args.dart';
 
+import 'package:downloader/auth/google_oauth.dart';
 import 'package:downloader/config.dart';
 import 'package:downloader/db/database.dart';
 import 'package:downloader/db/video_repository.dart';
@@ -52,11 +53,14 @@ Future<void> main(List<String> arguments) async {
       valueHelp: 'VIDEO_ID',
     );
 
+  final authCommand = ArgParser();
+
   parser
     ..addCommand('init-db', initDbCommand)
     ..addCommand('sync-channel', syncChannelCommand)
     ..addCommand('list-videos', listVideosCommand)
-    ..addCommand('show-video', showVideoCommand);
+    ..addCommand('show-video', showVideoCommand)
+    ..addCommand('auth', authCommand);
 
   ArgResults results;
   try {
@@ -86,6 +90,9 @@ Future<void> main(List<String> arguments) async {
     case 'show-video':
       await _handleShowVideo(command);
       break;
+    case 'auth':
+      await _handleAuth();
+      break;
     default:
       _printUsage(parser);
   }
@@ -101,6 +108,7 @@ void _printUsage(ArgParser parser) {
   print('  sync-channel  Sync videos and transcripts for a channel');
   print('  list-videos   List videos from the local database');
   print('  show-video    Show details for a specific video');
+  print('  auth          Perform OAuth2 login for Google APIs');
   print('');
   print('Run "downloader <command> --help" for command-specific options.');
 }
@@ -125,7 +133,21 @@ Future<void> _handleSyncChannel(ArgResults command) async {
   final maxVideos = maxVideosRaw != null ? int.tryParse(maxVideosRaw) : null;
 
   final config = await loadConfig();
-  final syncService = SyncService(config: config);
+
+  // Initialize OAuth token provider if configured; this will be required
+  // when downloading transcripts.
+  GoogleOAuthTokenProvider? tokenProvider;
+  if (config.googleClientId != null &&
+      config.googleClientId!.isNotEmpty) {
+    tokenProvider = FileBackedGoogleOAuthTokenProvider(
+      config: config,
+    );
+  }
+
+  final syncService = SyncService(
+    config: config,
+    tokenProvider: tokenProvider,
+  );
   try {
     await syncService.syncChannel(
       channelInput,
@@ -135,6 +157,27 @@ Future<void> _handleSyncChannel(ArgResults command) async {
     print('Sync completed.');
   } finally {
     syncService.close();
+  }
+}
+
+Future<void> _handleAuth() async {
+  final config = await loadConfig();
+  if (config.googleClientId == null ||
+      config.googleClientId!.isEmpty) {
+    print(
+      'GOOGLE_CLIENT_ID is not configured. Set it in .env or the environment '
+      'before running the auth command.',
+    );
+    return;
+  }
+
+  final provider = FileBackedGoogleOAuthTokenProvider(config: config);
+  try {
+    await provider.getAccessToken();
+    print('OAuth login completed and tokens stored at '
+        '${config.googleOAuthTokenStorePath}.');
+  } catch (e) {
+    print('OAuth login failed: $e');
   }
 }
 

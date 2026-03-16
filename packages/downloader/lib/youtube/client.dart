@@ -3,19 +3,77 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../auth/google_oauth.dart';
 import '../config.dart';
 import 'models.dart';
 
 class YouTubeClient {
   YouTubeClient({
     required this.config,
+    GoogleOAuthTokenProvider? tokenProvider,
     http.Client? httpClient,
-  }) : _http = httpClient ?? http.Client();
+  }) : _http = httpClient ??
+            (tokenProvider != null
+                ? AuthHttpClient(
+                    inner: http.Client(),
+                    tokenProvider: tokenProvider,
+                  )
+                : http.Client());
 
   final AppConfig config;
   final http.Client _http;
 
   static const _baseUrl = 'www.googleapis.com';
+
+  /// List available caption tracks for a video using the authenticated client.
+  Future<List<Map<String, Object?>>> listCaptions(String videoId) async {
+    final uri = Uri.https(
+      _baseUrl,
+      '/youtube/v3/captions',
+      <String, String>{
+        'part': 'snippet',
+        'videoId': videoId,
+      },
+    );
+
+    final response = await _http.get(uri);
+    if (response.statusCode != 200) {
+      throw Exception(
+        'YouTube API error ${response.statusCode} when listing captions: ${response.body}',
+      );
+    }
+
+    final data =
+        jsonDecode(response.body) as Map<String, Object?>;
+    final items = data['items'] as List<dynamic>? ?? <dynamic>[];
+    return items.cast<Map<String, Object?>>();
+  }
+
+  /// Download caption text for a specific caption track.
+  ///
+  /// Returns the raw caption text (e.g. WebVTT) if available.
+  Future<String?> downloadCaptionText(String captionId) async {
+    final uri = Uri.https(
+      _baseUrl,
+      '/youtube/v3/captions/$captionId',
+      <String, String>{
+        'tfmt': 'vtt',
+        'alt': 'media',
+      },
+    );
+
+    final response = await _http.get(uri);
+    if (response.statusCode == 404) {
+      return null;
+    }
+    if (response.statusCode != 200) {
+      throw Exception(
+        'YouTube API error ${response.statusCode} when downloading caption: ${response.body}',
+      );
+    }
+
+    return response.body;
+  }
 
   Future<Channel> getChannel(String input) async {
     // Assume input is a channel ID to start with.
@@ -25,7 +83,6 @@ class YouTubeClient {
       <String, String>{
         'part': 'snippet,contentDetails',
         'id': input,
-        'key': config.youtubeApiKey,
       },
     );
 
@@ -66,7 +123,6 @@ class YouTubeClient {
           'playlistId': uploadsPlaylistId,
           'maxResults': '50',
           'pageToken': pageToken ?? '',
-          'key': config.youtubeApiKey,
         }..removeWhere((_, v) => v.isEmpty),
       );
 
@@ -94,7 +150,7 @@ class YouTubeClient {
       for (final video in videos) {
         yield video;
       }
-    } while (pageToken != null && pageToken!.isNotEmpty);
+    } while (pageToken != null && pageToken.isNotEmpty);
   }
 
   Future<String> _getUploadsPlaylistId(String channelId) async {
@@ -104,7 +160,6 @@ class YouTubeClient {
       <String, String>{
         'part': 'contentDetails',
         'id': channelId,
-        'key': config.youtubeApiKey,
       },
     );
 
@@ -136,7 +191,6 @@ class YouTubeClient {
       <String, String>{
         'part': 'snippet,contentDetails,statistics',
         'id': videoIds.join(','),
-        'key': config.youtubeApiKey,
       },
     );
 

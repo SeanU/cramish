@@ -4,7 +4,6 @@ import 'package:dotenv/dotenv.dart' as dotenv;
 
 class AppConfig {
   AppConfig({
-    required this.youtubeApiKey,
     required this.databasePath,
     this.googleClientId,
     this.googleRedirectUri,
@@ -14,7 +13,6 @@ class AppConfig {
     this.googleOAuthTokenStorePath = 'data/google_oauth_tokens.json',
   });
 
-  final String youtubeApiKey;
   final String databasePath;
 
   /// Google OAuth2 client ID for this CLI (installed app type).
@@ -40,14 +38,6 @@ Future<AppConfig> loadConfig() async {
   // Load from .env in current working directory if present.
   final env = dotenv.DotEnv(includePlatformEnvironment: true)..load();
 
-  final apiKey =
-      env['YOUTUBE_API_KEY'] ?? Platform.environment['YOUTUBE_API_KEY'];
-  if (apiKey == null || apiKey.isEmpty) {
-    throw Exception(
-      'YOUTUBE_API_KEY is not set in .env or environment variables.',
-    );
-  }
-
   final dbPath =
       env['DATABASE_PATH'] ??
       Platform.environment['DATABASE_PATH'] ??
@@ -72,7 +62,6 @@ Future<AppConfig> loadConfig() async {
       'data/google_oauth_tokens.json';
 
   return AppConfig(
-    youtubeApiKey: apiKey,
     databasePath: dbPath,
     googleClientId: googleClientId,
     googleRedirectUri: googleRedirectUri,
