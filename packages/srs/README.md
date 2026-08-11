@@ -1,0 +1,1 @@
+Nascent SRS core implementation package. Still a WIP.

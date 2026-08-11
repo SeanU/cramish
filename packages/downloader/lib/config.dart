@@ -6,6 +6,7 @@ class AppConfig {
   AppConfig({
     required this.databasePath,
     this.googleClientId,
+    this.googleClientSecret,
     this.googleRedirectUri,
     this.googleOAuthScopes = const <String>[
       'https://www.googleapis.com/auth/youtube.readonly',
@@ -17,6 +18,12 @@ class AppConfig {
 
   /// Google OAuth2 client ID for this CLI (installed app type).
   final String? googleClientId;
+
+  /// Google OAuth2 client secret, if provided.
+  ///
+  /// Some client types (including Desktop) may require this when
+  /// exchanging authorization codes or refreshing tokens.
+  final String? googleClientSecret;
 
   /// Redirect URI used for the Authorization Code + PKCE flow.
   ///
@@ -47,6 +54,8 @@ Future<AppConfig> loadConfig() async {
   // using OAuth-backed flows such as transcript download.
   final googleClientId =
       env['GOOGLE_CLIENT_ID'] ?? Platform.environment['GOOGLE_CLIENT_ID'];
+  final googleClientSecret = env['GOOGLE_CLIENT_SECRET'] ??
+      Platform.environment['GOOGLE_CLIENT_SECRET'];
   final googleRedirectUri = env['GOOGLE_REDIRECT_URI'] ??
       Platform.environment['GOOGLE_REDIRECT_URI'] ??
       'http://127.0.0.1:51789/callback';
@@ -64,6 +73,7 @@ Future<AppConfig> loadConfig() async {
   return AppConfig(
     databasePath: dbPath,
     googleClientId: googleClientId,
+    googleClientSecret: googleClientSecret,
     googleRedirectUri: googleRedirectUri,
     googleOAuthScopes: oauthScopes,
     googleOAuthTokenStorePath: tokenStorePath,

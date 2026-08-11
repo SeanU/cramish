@@ -148,10 +148,20 @@ class FileBackedGoogleOAuthTokenProvider implements GoogleOAuthTokenProvider {
     String refreshToken,
   ) async {
     final clientId = config.googleClientId;
+    final clientSecret = config.googleClientSecret;
     if (clientId == null || clientId.isEmpty) {
       throw Exception(
         'GOOGLE_CLIENT_ID is not configured; cannot refresh OAuth tokens.',
       );
+    }
+
+    final body = <String, String>{
+      'client_id': clientId,
+      'grant_type': 'refresh_token',
+      'refresh_token': refreshToken,
+    };
+    if (clientSecret != null && clientSecret.isNotEmpty) {
+      body['client_secret'] = clientSecret;
     }
 
     final response = await _http.post(
@@ -159,11 +169,7 @@ class FileBackedGoogleOAuthTokenProvider implements GoogleOAuthTokenProvider {
       headers: <String, String>{
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: <String, String>{
-        'client_id': clientId,
-        'grant_type': 'refresh_token',
-        'refresh_token': refreshToken,
-      },
+      body: body,
     );
 
     if (response.statusCode != 200) {
@@ -191,6 +197,7 @@ class FileBackedGoogleOAuthTokenProvider implements GoogleOAuthTokenProvider {
   Future<GoogleOAuthTokens> _performInteractiveLogin() async {
     final clientId = config.googleClientId;
     final redirectUri = config.googleRedirectUri;
+    final clientSecret = config.googleClientSecret;
     if (clientId == null ||
         clientId.isEmpty ||
         redirectUri == null ||
@@ -244,18 +251,23 @@ class FileBackedGoogleOAuthTokenProvider implements GoogleOAuthTokenProvider {
       throw Exception('No authorization code found in redirect URL.');
     }
 
+    final body = <String, String>{
+      'grant_type': 'authorization_code',
+      'code': code,
+      'redirect_uri': redirectUri,
+      'client_id': clientId,
+      'code_verifier': verifier,
+    };
+    if (clientSecret != null && clientSecret.isNotEmpty) {
+      body['client_secret'] = clientSecret;
+    }
+
     final tokenResponse = await _http.post(
       Uri.parse(_tokenEndpoint),
       headers: <String, String>{
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: <String, String>{
-        'grant_type': 'authorization_code',
-        'code': code,
-        'redirect_uri': redirectUri,
-        'client_id': clientId,
-        'code_verifier': verifier,
-      },
+      body: body,
     );
 
     if (tokenResponse.statusCode != 200) {
